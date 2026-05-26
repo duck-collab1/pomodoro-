@@ -1,0 +1,565 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FocusFlow – Pomodoro</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=DM+Sans:wght@300;400;500;600&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+:root{
+  --bg:#0a0c10;--bg2:#0f1218;--card:#141820;--card2:#191f2a;
+  --border:rgba(255,255,255,.06);--border2:rgba(255,255,255,.12);
+  --tx:#e8ecf5;--mu:#5a6278;--mu2:#8892aa;
+  --focus:#e85d3a;--focus2:#ff8c6b;
+  --short:#3a9e72;--short2:#5ed4a0;
+  --long:#3a6be8;--long2:#7ba8ff;
+  --accent:#c8a96e;--accent2:#f0d090;
+  --r:16px;--rs:10px;
+}
+html,body{height:100%;font-family:'DM Sans',sans-serif;background:var(--bg);color:var(--tx);overflow-x:hidden}
+.ambient{position:fixed;inset:0;pointer-events:none;z-index:0;overflow:hidden}
+.orb{position:absolute;border-radius:50%;filter:blur(100px);opacity:.10}
+.orb1{width:700px;height:700px;background:var(--focus);top:-250px;left:-150px}
+.orb2{width:600px;height:600px;background:var(--long);bottom:-200px;right:-150px}
+.orb3{width:350px;height:350px;background:var(--accent);top:45%;left:45%;transform:translate(-50%,-50%);opacity:.05}
+.wrap{position:relative;z-index:1;max-width:960px;margin:0 auto;padding:24px 20px;min-height:100vh;display:flex;flex-direction:column;gap:18px}
+
+/* HEADER */
+.hdr{display:flex;align-items:center;justify-content:space-between;padding:4px 0}
+.hdr-logo{display:flex;align-items:center;gap:10px}
+.hdr-icon{width:38px;height:38px;border-radius:11px;background:linear-gradient(135deg,var(--focus),var(--focus2));display:flex;align-items:center;justify-content:center;font-size:18px;flex-shrink:0}
+.hdr-name{font-family:'DM Serif Display',serif;font-size:22px}
+.hdr-name span{color:var(--focus2)}
+.live-clock{font-family:'JetBrains Mono',monospace;font-size:13px;color:var(--mu2);background:var(--card);border:1px solid var(--border);padding:6px 14px;border-radius:var(--rs)}
+.live-clock b{color:var(--tx)}
+
+/* MODE TABS */
+.center-row{display:flex;justify-content:center}
+.mode-tabs{display:flex;gap:5px;background:var(--card);border:1px solid var(--border);border-radius:99px;padding:4px}
+.mode-btn{padding:8px 20px;border-radius:99px;border:none;font-size:13px;font-family:'DM Sans',sans-serif;cursor:pointer;transition:all .2s;color:var(--mu2);background:transparent;white-space:nowrap;font-weight:500}
+.mode-btn:hover{color:var(--tx)}
+.mode-btn.active{color:#fff;font-weight:600}
+.mode-btn[data-mode=focus].active{background:var(--focus)}
+.mode-btn[data-mode=short].active{background:var(--short)}
+.mode-btn[data-mode=long].active{background:var(--long)}
+
+/* TIMER CARD */
+.timer-card{background:var(--card);border:1px solid var(--border);border-radius:24px;padding:44px 32px;text-align:center;position:relative;overflow:hidden;transition:all .3s}
+.timer-card::before{content:'';position:absolute;inset:0;background:radial-gradient(ellipse at 50% -20%,rgba(232,93,58,.08) 0%,transparent 65%);pointer-events:none;transition:all .4s}
+.timer-card[data-mode=short]::before{background:radial-gradient(ellipse at 50% -20%,rgba(58,158,114,.1) 0%,transparent 65%)}
+.timer-card[data-mode=long]::before{background:radial-gradient(ellipse at 50% -20%,rgba(58,107,232,.1) 0%,transparent 65%)}
+.timer-label{font-size:13px;color:var(--mu2);margin-bottom:24px;letter-spacing:.5px;text-transform:uppercase;font-weight:600}
+.ring-wrap{position:relative;width:230px;height:230px;margin:0 auto 28px}
+.ring-svg{position:absolute;inset:0;transform:rotate(-90deg)}
+.ring-bg{fill:none;stroke:rgba(255,255,255,.06);stroke-width:7}
+.ring-fill{fill:none;stroke-width:7;stroke-linecap:round;transition:stroke-dashoffset .6s ease,stroke .4s}
+.ring-fill[data-mode=focus]{stroke:var(--focus2)}
+.ring-fill[data-mode=short]{stroke:var(--short2)}
+.ring-fill[data-mode=long]{stroke:var(--long2)}
+.ring-center{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.timer-disp{font-family:'JetBrains Mono',monospace;font-size:58px;font-weight:600;letter-spacing:3px;line-height:1}
+.timer-sess{font-size:12px;color:var(--mu2);margin-top:8px;letter-spacing:.8px;text-transform:uppercase}
+.session-dots{display:flex;gap:8px;justify-content:center;margin-bottom:26px}
+.dot{width:9px;height:9px;border-radius:50%;background:rgba(255,255,255,.08);transition:all .3s}
+.dot.done{background:var(--focus2);box-shadow:0 0 8px rgba(255,140,107,.5)}
+[data-mode=short] .dot.done{background:var(--short2);box-shadow:0 0 8px rgba(94,212,160,.5)}
+[data-mode=long] .dot.done{background:var(--long2);box-shadow:0 0 8px rgba(123,168,255,.5)}
+.ctrl-row{display:flex;gap:12px;justify-content:center;align-items:center;margin-bottom:18px}
+.ctrl-btn{width:54px;height:54px;border-radius:50%;border:1px solid var(--border2);background:var(--card2);cursor:pointer;font-size:18px;transition:all .18s;display:flex;align-items:center;justify-content:center;color:var(--tx)}
+.ctrl-btn:hover{border-color:var(--border);background:var(--bg2);transform:scale(1.06)}
+.ctrl-btn.main{width:70px;height:70px;font-size:24px;background:var(--focus);border-color:var(--focus);box-shadow:0 0 40px rgba(232,93,58,.3)}
+.ctrl-btn.main:hover{background:var(--focus2);border-color:var(--focus2);transform:scale(1.06)}
+.ctrl-btn.main[data-mode=short]{background:var(--short);border-color:var(--short);box-shadow:0 0 40px rgba(58,158,114,.3)}
+.ctrl-btn.main[data-mode=short]:hover{background:var(--short2)}
+.ctrl-btn.main[data-mode=long]{background:var(--long);border-color:var(--long);box-shadow:0 0 40px rgba(58,107,232,.3)}
+.ctrl-btn.main[data-mode=long]:hover{background:var(--long2)}
+.dur-row{display:flex;gap:8px;justify-content:center}
+.dur-chip{background:var(--card2);border:1px solid var(--border);border-radius:99px;padding:6px 16px;font-size:12px;color:var(--mu2);cursor:pointer;transition:all .15s;font-family:inherit}
+.dur-chip:hover{border-color:var(--border2);color:var(--tx)}
+.dur-chip.active{background:var(--focus);border-color:var(--focus);color:#fff}
+.dur-chip.active[data-mode=short]{background:var(--short);border-color:var(--short)}
+.dur-chip.active[data-mode=long]{background:var(--long);border-color:var(--long)}
+@keyframes pulse-ring{0%,100%{box-shadow:0 0 40px rgba(232,93,58,.3)}50%{box-shadow:0 0 60px rgba(232,93,58,.5)}}
+.timer-card.running .ctrl-btn.main{animation:pulse-ring 2s ease-in-out infinite}
+.timer-card.running[data-mode=short] .ctrl-btn.main{animation:pulse-short 2s ease-in-out infinite}
+.timer-card.running[data-mode=long] .ctrl-btn.main{animation:pulse-long 2s ease-in-out infinite}
+@keyframes pulse-short{0%,100%{box-shadow:0 0 40px rgba(58,158,114,.3)}50%{box-shadow:0 0 60px rgba(58,158,114,.5)}}
+@keyframes pulse-long{0%,100%{box-shadow:0 0 40px rgba(58,107,232,.3)}50%{box-shadow:0 0 60px rgba(58,107,232,.5)}}
+
+/* GRID */
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+
+/* QUOTE */
+.quote-card{background:var(--card);border:1px solid var(--border);border-radius:var(--r);padding:24px;display:flex;flex-direction:column;justify-content:space-between;min-height:160px;position:relative;overflow:hidden}
+.quote-card::after{content:'\201C';position:absolute;top:-16px;right:18px;font-family:'DM Serif Display',serif;font-size:140px;color:var(--accent);opacity:.07;line-height:1;pointer-events:none}
+.card-ttl{font-size:11px;color:var(--accent);text-transform:uppercase;letter-spacing:.7px;margin-bottom:12px;font-weight:600;display:flex;align-items:center;gap:6px}
+.quote-txt{font-family:'DM Serif Display',serif;font-size:15px;line-height:1.7;color:var(--tx);flex:1;font-style:italic}
+.quote-foot{display:flex;align-items:center;justify-content:space-between;margin-top:14px}
+.quote-author{font-size:12px;color:var(--accent2)}
+.quote-next-btn{background:none;border:1px solid var(--border);border-radius:99px;padding:4px 13px;font-size:11px;color:var(--mu2);cursor:pointer;transition:all .15s;font-family:inherit}
+.quote-next-btn:hover{border-color:var(--accent);color:var(--accent)}
+
+/* STATS */
+.stats-card{background:var(--card);border:1px solid var(--border);border-radius:var(--r);padding:24px}
+.stat-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-bottom:14px}
+.stat-item{background:var(--card2);border-radius:var(--rs);padding:13px;text-align:center;border:1px solid var(--border)}
+.stat-num{font-family:'JetBrains Mono',monospace;font-size:24px;font-weight:600;line-height:1}
+.stat-num.f{color:var(--focus2)}.stat-num.s{color:var(--short2)}.stat-num.l{color:var(--long2)}.stat-num.t{color:var(--accent2)}
+.stat-lbl{font-size:11px;color:var(--mu);margin-top:4px}
+.goal-row{display:flex;justify-content:space-between;font-size:12px;color:var(--mu2);margin-bottom:6px}
+.goal-val{color:var(--accent2);font-weight:600}
+.streak-track{height:5px;background:var(--card2);border-radius:99px;overflow:hidden}
+.streak-fill{height:100%;background:linear-gradient(90deg,var(--focus),var(--focus2));border-radius:99px;transition:width .8s ease}
+
+/* YOUTUBE */
+.yt-card{background:var(--card);border:1px solid var(--border);border-radius:var(--r);padding:22px}
+.yt-input-row{display:flex;gap:8px;margin-bottom:14px}
+.yt-input{flex:1;background:var(--card2);border:1px solid var(--border);border-radius:var(--rs);padding:10px 13px;font-size:13px;color:var(--tx);font-family:inherit;transition:border-color .15s;min-width:0}
+.yt-input:focus{outline:none;border-color:var(--focus)}
+.yt-input::placeholder{color:var(--mu)}
+.yt-btn{background:var(--focus);border:none;border-radius:var(--rs);padding:10px 18px;font-size:13px;color:#fff;cursor:pointer;font-family:inherit;white-space:nowrap;transition:all .15s;font-weight:600}
+.yt-btn:hover{background:var(--focus2)}
+.yt-frame{border-radius:var(--rs);overflow:hidden;background:#000}
+.yt-frame iframe{width:100%;height:180px;border:none;display:block}
+.yt-ph{width:100%;height:180px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;background:var(--card2);border-radius:var(--rs);border:1px dashed var(--border2)}
+.yt-ph-icon{font-size:36px;opacity:.35}
+.yt-ph-txt{font-size:13px;color:var(--mu);text-align:center;line-height:1.6}
+.yt-presets{display:flex;gap:6px;flex-wrap:wrap;margin-top:12px}
+.yt-pre{background:var(--card2);border:1px solid var(--border);border-radius:99px;padding:5px 13px;font-size:12px;color:var(--mu2);cursor:pointer;transition:all .15s;font-family:inherit}
+.yt-pre:hover{border-color:var(--border2);color:var(--tx);background:var(--bg2)}
+
+/* TASKS */
+.task-card{background:var(--card);border:1px solid var(--border);border-radius:var(--r);padding:22px}
+.task-inp-row{display:flex;gap:8px;margin-bottom:13px}
+.task-inp{flex:1;background:var(--card2);border:1px solid var(--border);border-radius:var(--rs);padding:10px 13px;font-size:13px;color:var(--tx);font-family:inherit;transition:border-color .15s}
+.task-inp:focus{outline:none;border-color:var(--focus)}
+.task-inp::placeholder{color:var(--mu)}
+.task-add{background:var(--card2);border:1px solid var(--border);border-radius:var(--rs);padding:10px 16px;font-size:18px;cursor:pointer;transition:all .15s;color:var(--tx);line-height:1}
+.task-add:hover{border-color:var(--focus);color:var(--focus)}
+.task-list{display:flex;flex-direction:column;gap:6px;max-height:200px;overflow-y:auto;padding-right:2px}
+.task-item{display:flex;align-items:center;gap:10px;padding:10px 12px;background:var(--card2);border-radius:var(--rs);border:1px solid var(--border);font-size:13px;transition:all .15s;animation:slideIn .2s ease}
+@keyframes slideIn{from{opacity:0;transform:translateY(-5px)}to{opacity:1;transform:translateY(0)}}
+.task-item.done{opacity:.45}
+.task-item.done .task-txt{text-decoration:line-through;color:var(--mu)}
+.task-chk{width:20px;height:20px;border-radius:50%;border:2px solid var(--border2);cursor:pointer;flex-shrink:0;transition:all .15s;display:flex;align-items:center;justify-content:center;font-size:11px;color:#fff}
+.task-chk.done{background:var(--short);border-color:var(--short)}
+.task-chk:hover{border-color:var(--short2)}
+.task-txt{flex:1;cursor:pointer;line-height:1.4}
+.task-del{background:none;border:none;cursor:pointer;color:var(--mu);font-size:14px;padding:2px 4px;line-height:1;opacity:0;transition:opacity .15s;border-radius:4px}
+.task-item:hover .task-del{opacity:1}
+.task-del:hover{color:var(--focus)}
+.task-empty{text-align:center;color:var(--mu);font-size:13px;padding:20px 0;line-height:1.6}
+
+/* NOTIF */
+.notif{position:fixed;top:24px;right:24px;background:var(--focus);color:#fff;padding:13px 20px;border-radius:12px;font-size:14px;font-weight:500;z-index:9999;animation:nIn .3s ease;box-shadow:0 8px 30px rgba(232,93,58,.35);max-width:320px}
+@keyframes nIn{from{opacity:0;transform:translateX(24px) scale(.95)}to{opacity:1;transform:translateX(0) scale(1)}}
+.notif.sht{background:var(--short);box-shadow:0 8px 30px rgba(58,158,114,.35)}
+.notif.lng{background:var(--long);box-shadow:0 8px 30px rgba(58,107,232,.35)}
+
+/* KEYBOARD HINT */
+.kb-hint{text-align:center;font-size:11px;color:var(--mu);padding:4px 0}
+.kb-hint code{background:var(--card2);border:1px solid var(--border);border-radius:4px;padding:1px 6px;font-family:'JetBrains Mono',monospace;margin:0 2px}
+
+::-webkit-scrollbar{width:4px}::-webkit-scrollbar-track{background:transparent}::-webkit-scrollbar-thumb{background:var(--border2);border-radius:99px}
+@media(max-width:680px){.grid2{grid-template-columns:1fr}.timer-disp{font-size:46px}.ring-wrap{width:190px;height:190px}.mode-btn{padding:7px 12px;font-size:12px}}
+</style>
+</head>
+<body>
+<div class="ambient"><div class="orb orb1"></div><div class="orb orb2"></div><div class="orb orb3"></div></div>
+
+<div class="wrap">
+
+  <!-- HEADER -->
+  <div class="hdr">
+    <div class="hdr-logo">
+      <div class="hdr-icon">🍅</div>
+      <div class="hdr-name">Focus<span>Flow</span></div>
+    </div>
+    <div class="live-clock" id="live-clock">
+      <span id="ltime">--:--:--</span> &nbsp; <b id="ldate">--/--</b>
+    </div>
+  </div>
+
+  <!-- MODE TABS -->
+  <div class="center-row">
+    <div class="mode-tabs">
+      <button class="mode-btn active" data-mode="focus" onclick="setMode('focus')">🍅 Tập trung</button>
+      <button class="mode-btn" data-mode="short" onclick="setMode('short')">☕ Nghỉ ngắn</button>
+      <button class="mode-btn" data-mode="long" onclick="setMode('long')">🛋️ Nghỉ dài</button>
+    </div>
+  </div>
+
+  <!-- TIMER -->
+  <div class="timer-card" id="tcard" data-mode="focus">
+    <div class="timer-label" id="tlabel">Phiên tập trung</div>
+    <div class="ring-wrap">
+      <svg class="ring-svg" viewBox="0 0 230 230">
+        <circle class="ring-bg" cx="115" cy="115" r="104"/>
+        <circle class="ring-fill" cx="115" cy="115" r="104" id="rfill" data-mode="focus"
+          stroke-dasharray="653.5" stroke-dashoffset="0"/>
+      </svg>
+      <div class="ring-center">
+        <div class="timer-disp" id="tdisp">25:00</div>
+        <div class="timer-sess" id="tsess">POMODORO #1</div>
+      </div>
+    </div>
+    <div class="session-dots" id="dots">
+      <div class="dot" id="d0"></div><div class="dot" id="d1"></div>
+      <div class="dot" id="d2"></div><div class="dot" id="d3"></div>
+    </div>
+    <div class="ctrl-row">
+      <button class="ctrl-btn" onclick="resetTimer()" title="Đặt lại (R)">↺</button>
+      <button class="ctrl-btn main" id="playbtn" data-mode="focus" onclick="toggleTimer()">▶</button>
+      <button class="ctrl-btn" onclick="skipNext()" title="Bỏ qua">⏭</button>
+    </div>
+    <div class="dur-row" id="durrow">
+      <button class="dur-chip active" data-mode="focus" data-min="25" onclick="setDur(this)">25 phút</button>
+      <button class="dur-chip" data-mode="focus" data-min="45" onclick="setDur(this)">45 phút</button>
+      <button class="dur-chip" data-mode="focus" data-min="60" onclick="setDur(this)">60 phút</button>
+    </div>
+  </div>
+
+  <!-- QUOTE + STATS -->
+  <div class="grid2">
+    <!-- QUOTE -->
+    <div class="quote-card">
+      <div>
+        <div class="card-ttl">✦ Truyền cảm hứng</div>
+        <div class="quote-txt" id="qtxt">Đang tải...</div>
+      </div>
+      <div class="quote-foot">
+        <span class="quote-author" id="qauth">—</span>
+        <button class="quote-next-btn" onclick="nextQ()">Tiếp theo →</button>
+      </div>
+    </div>
+
+    <!-- STATS -->
+    <div class="stats-card">
+      <div class="card-ttl">📊 Thống kê hôm nay</div>
+      <div class="stat-grid">
+        <div class="stat-item">
+          <div class="stat-num f" id="sf">0</div>
+          <div class="stat-lbl">Phiên tập trung</div>
+        </div>
+        <div class="stat-item">
+          <div class="stat-num t" id="sm">0</div>
+          <div class="stat-lbl">Phút học</div>
+        </div>
+        <div class="stat-item">
+          <div class="stat-num s" id="ss">0</div>
+          <div class="stat-lbl">Nghỉ ngắn</div>
+        </div>
+        <div class="stat-item">
+          <div class="stat-num l" id="sl">0</div>
+          <div class="stat-lbl">Nghỉ dài</div>
+        </div>
+      </div>
+      <div class="goal-row">
+        <span>Mục tiêu hôm nay</span>
+        <span class="goal-val" id="gval">0 / 8 phiên</span>
+      </div>
+      <div class="streak-track">
+        <div class="streak-fill" id="sfill" style="width:0%"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- YOUTUBE + TASKS -->
+  <div class="grid2">
+
+    <!-- YOUTUBE -->
+    <div class="yt-card">
+      <div class="card-ttl">🎵 Nhạc học tập</div>
+      <div class="yt-input-row">
+        <input class="yt-input" id="ytinp" placeholder="Dán link YouTube vào đây..." />
+        <button class="yt-btn" onclick="loadYT()">▶ Phát</button>
+      </div>
+      <div id="ytframe">
+        <div class="yt-ph">
+          <div class="yt-ph-icon">🎵</div>
+          <div class="yt-ph-txt">Dán link YouTube để nghe nhạc<br/>hoặc chọn playlist có sẵn bên dưới</div>
+        </div>
+      </div>
+      <div class="yt-presets">
+        <button class="yt-pre" onclick="loadPre('lofi')">☕ Lo-fi</button>
+        <button class="yt-pre" onclick="loadPre('piano')">🎹 Piano</button>
+        <button class="yt-pre" onclick="loadPre('nature')">🌿 Thiên nhiên</button>
+        <button class="yt-pre" onclick="loadPre('jazz')">🎷 Jazz</button>
+        <button class="yt-pre" onclick="loadPre('classical')">🎻 Classical</button>
+      </div>
+    </div>
+
+    <!-- TASKS -->
+    <div class="task-card">
+      <div class="card-ttl">✅ Việc cần làm hôm nay</div>
+      <div class="task-inp-row">
+        <input class="task-inp" id="tinp" placeholder="Thêm việc cần làm..." onkeydown="if(event.key==='Enter')addTask()"/>
+        <button class="task-add" onclick="addTask()">＋</button>
+      </div>
+      <div class="task-list" id="tlist"></div>
+    </div>
+
+  </div>
+
+  <div class="kb-hint">⌨️ Phím tắt: <code>Space</code> Bắt đầu/Dừng &nbsp; <code>R</code> Đặt lại &nbsp; <code>N</code> Quote mới</div>
+
+</div>
+
+<script>
+// ══ CLOCK ═══════════════════════════════════════════════
+function tickClock(){
+  const n=new Date(),p=x=>x.toString().padStart(2,'0');
+  const days=['CN','T2','T3','T4','T5','T6','T7'];
+  document.getElementById('ltime').textContent=`${p(n.getHours())}:${p(n.getMinutes())}:${p(n.getSeconds())}`;
+  document.getElementById('ldate').textContent=`${days[n.getDay()]} ${p(n.getDate())}/${p(n.getMonth()+1)}/${n.getFullYear()}`;
+}
+setInterval(tickClock,1000);tickClock();
+
+// ══ QUOTES ══════════════════════════════════════════════
+const QQ=[
+  {t:"Mỗi phút tập trung hôm nay là một bước tiến đến ước mơ của bạn.",a:"FocusFlow"},
+  {t:"Không phải người thông minh nhất sẽ thắng, mà là người kiên trì nhất.",a:"Khuyết danh"},
+  {t:"Hãy làm việc chăm chỉ trong im lặng, để thành công trở thành tiếng nói của bạn.",a:"Frank Ocean"},
+  {t:"Kỷ luật là cầu nối giữa mục tiêu và thành tựu.",a:"Jim Rohn"},
+  {t:"Bạn không cần phải vĩ đại để bắt đầu, nhưng bạn phải bắt đầu để trở nên vĩ đại.",a:"Zig Ziglar"},
+  {t:"Sự thành công là tổng của những nỗ lực nhỏ, lặp đi lặp lại ngày này qua ngày khác.",a:"Robert Collier"},
+  {t:"Đừng đợi cảm hứng. Hãy hành động và cảm hứng sẽ đến.",a:"Jack London"},
+  {t:"Học hỏi không bao giờ mòn trí, nó luôn làm phong phú thêm tâm hồn.",a:"Leonardo da Vinci"},
+  {t:"Mỗi chuyên gia từng là người mới bắt đầu. Đừng ngại điểm xuất phát.",a:"Helen Hayes"},
+  {t:"Thành công không phải ngẫu nhiên. Đó là học hỏi, luyện tập và kiên trì.",a:"Pelé"},
+  {t:"Đầu tư vào kiến thức luôn mang lại lợi nhuận tốt nhất.",a:"Benjamin Franklin"},
+  {t:"Một ngày không học là một ngày lãng phí.",a:"Albert Einstein"},
+  {t:"Khó khăn nhất là quyết định hành động, còn lại chỉ là sự kiên trì.",a:"Amelia Earhart"},
+  {t:"Hãy tập trung vào việc tiến bộ, không phải sự hoàn hảo.",a:"Khuyết danh"},
+  {t:"Mỗi giờ học hôm nay mở ra cánh cửa bạn chưa thể nhìn thấy.",a:"FocusFlow"},
+  {t:"Não bộ không mệt vì làm việc nhiều, mà mệt vì lo lắng và chần chừ.",a:"Dale Carnegie"},
+  {t:"25 phút tập trung có thể thay đổi cả một ngày của bạn.",a:"Francesco Cirillo"},
+  {t:"Thời gian không trở lại, nhưng kiến thức sẽ ở lại mãi mãi.",a:"Khuyết danh"},
+  {t:"Học tập là món quà quý giá nhất bạn tự trao cho mình.",a:"Khuyết danh"},
+  {t:"Đừng xem giờ. Hãy làm những gì đồng hồ không đo được.",a:"Khuyết danh"},
+  {t:"Sự kiên nhẫn và nỗ lực sẽ làm cho con đường gai góc trở nên bằng phẳng.",a:"Jean de La Fontaine"},
+  {t:"Hôm nay bạn học là để ngày mai bạn dạy được người khác.",a:"Khuyết danh"},
+  {t:"Mỗi ngày là một trang mới. Hãy viết lên đó điều gì đó đáng tự hào.",a:"FocusFlow"},
+  {t:"Không có gì thay thế được sự chăm chỉ. Tài năng không thể — thế giới đầy những tài năng thất bại.",a:"Calvin Coolidge"},
+  {t:"Hãy bắt đầu ngay bây giờ. Không phải ngày mai, không phải sau này. Ngay bây giờ.",a:"FocusFlow"}
+];
+let qi=Math.floor(Math.random()*QQ.length);
+function showQ(){
+  const q=QQ[qi];
+  document.getElementById('qtxt').textContent=q.t;
+  document.getElementById('qauth').textContent='— '+q.a;
+}
+function nextQ(){qi=(qi+1)%QQ.length;showQ();}
+showQ();
+setInterval(()=>{qi=(qi+1)%QQ.length;showQ();},90000);
+
+// ══ TIMER ════════════════════════════════════════════════
+const MODES={
+  focus:{label:'Phiên tập trung',sess:'POMODORO',durs:[25,45,60],def:25},
+  short:{label:'Nghỉ ngắn',sess:'NGHỈ NGẮN',durs:[5,10,15],def:5},
+  long:{label:'Nghỉ dài',sess:'NGHỈ DÀI',durs:[15,20,30],def:15}
+};
+const CIRC=2*Math.PI*104; // r=104
+let mode='focus',running=false,tInt=null,totalSec=25*60,remSec=25*60;
+let pomCnt=0,sessN=1;
+let stats={f:0,s:0,l:0,m:0};
+
+function setMode(m,auto=false){
+  if(running&&!auto)return;
+  mode=m;
+  document.querySelectorAll('.mode-btn').forEach(b=>b.classList.toggle('active',b.dataset.mode===m));
+  document.getElementById('tcard').dataset.mode=m;
+  document.getElementById('playbtn').dataset.mode=m;
+  document.getElementById('rfill').dataset.mode=m;
+  document.getElementById('tlabel').textContent=MODES[m].label;
+  document.getElementById('tsess').textContent=MODES[m].sess+' #'+sessN;
+  // rebuild dur chips
+  const row=document.getElementById('durrow');
+  row.innerHTML=MODES[m].durs.map((d,i)=>`<button class="dur-chip${i===0?' active':''}" data-mode="${m}" data-min="${d}" onclick="setDur(this)">${d} phút</button>`).join('');
+  totalSec=MODES[m].def*60;remSec=totalSec;
+  updUI();
+}
+
+function setDur(btn){
+  if(running)return;
+  document.querySelectorAll('.dur-chip').forEach(b=>b.classList.remove('active'));
+  btn.classList.add('active');
+  totalSec=parseInt(btn.dataset.min)*60;remSec=totalSec;
+  updUI();
+}
+
+function updUI(){
+  const m=Math.floor(remSec/60).toString().padStart(2,'0');
+  const s=(remSec%60).toString().padStart(2,'0');
+  document.getElementById('tdisp').textContent=`${m}:${s}`;
+  document.title=`${m}:${s} · FocusFlow`;
+  const off=CIRC*(1-remSec/totalSec);
+  document.getElementById('rfill').style.strokeDashoffset=off;
+}
+
+function toggleTimer(){
+  running?pause():start();
+}
+
+function start(){
+  running=true;
+  document.getElementById('playbtn').textContent='⏸';
+  document.getElementById('tcard').classList.add('running');
+  tInt=setInterval(()=>{
+    remSec--;
+    updUI();
+    if(remSec<=0){clearInterval(tInt);onDone();}
+  },1000);
+}
+
+function pause(){
+  running=false;
+  clearInterval(tInt);
+  document.getElementById('playbtn').textContent='▶';
+  document.getElementById('tcard').classList.remove('running');
+}
+
+function resetTimer(){
+  pause();
+  remSec=totalSec;
+  updUI();
+}
+
+function skipNext(){pause();onDone();}
+
+function onDone(){
+  running=false;
+  document.getElementById('playbtn').textContent='▶';
+  document.getElementById('tcard').classList.remove('running');
+  beep();
+  if(mode==='focus'){
+    stats.f++;stats.m+=Math.round(totalSec/60);
+    pomCnt=(pomCnt+1)%4;updDots();
+    showNotif('🍅 Xuất sắc! Hoàn thành phiên tập trung!','focus');
+    sessN++;
+    setTimeout(()=>setMode(pomCnt===0?'long':'short',true),1800);
+  } else {
+    if(mode==='short')stats.s++;else stats.l++;
+    showNotif('✅ Đã nghỉ xong! Sẵn sàng tập trung tiếp chưa?',mode);
+    sessN++;
+    setTimeout(()=>setMode('focus',true),1800);
+  }
+  updStats();
+  saveStats();
+}
+
+function updDots(){
+  for(let i=0;i<4;i++)document.getElementById('d'+i).classList.toggle('done',i<pomCnt);
+}
+
+function updStats(){
+  document.getElementById('sf').textContent=stats.f;
+  document.getElementById('sm').textContent=stats.m;
+  document.getElementById('ss').textContent=stats.s;
+  document.getElementById('sl').textContent=stats.l;
+  const p=Math.min(100,(stats.f/8)*100);
+  document.getElementById('sfill').style.width=p+'%';
+  document.getElementById('gval').textContent=`${stats.f} / 8 phiên`;
+}
+
+function saveStats(){localStorage.setItem('ff_s',JSON.stringify({...stats,date:new Date().toDateString()}));}
+
+const sv=JSON.parse(localStorage.getItem('ff_s')||'{}');
+if(sv.date===new Date().toDateString()){
+  stats={f:sv.f||0,s:sv.s||0,l:sv.l||0,m:sv.m||0};
+  updStats();
+}
+
+// ══ BEEP ═════════════════════════════════════════════════
+function beep(){
+  try{
+    const ctx=new(window.AudioContext||window.webkitAudioContext)();
+    [[0,880],[0.18,1108],[0.36,1320]].forEach(([t,f])=>{
+      const o=ctx.createOscillator(),g=ctx.createGain();
+      o.connect(g);g.connect(ctx.destination);
+      o.frequency.value=f;o.type='sine';
+      g.gain.setValueAtTime(.25,ctx.currentTime+t);
+      g.gain.exponentialRampToValueAtTime(.001,ctx.currentTime+t+.35);
+      o.start(ctx.currentTime+t);o.stop(ctx.currentTime+t+.35);
+    });
+  }catch(e){}
+}
+
+// ══ NOTIFICATION ════════════════════════════════════════
+function showNotif(msg,type){
+  const el=document.createElement('div');
+  el.className='notif'+(type==='short'?' sht':type==='long'?' lng':'');
+  el.textContent=msg;
+  document.body.appendChild(el);
+  setTimeout(()=>{el.style.opacity='0';el.style.transition='opacity .5s';setTimeout(()=>el.remove(),500);},4000);
+}
+
+// ══ YOUTUBE ══════════════════════════════════════════════
+const PRES={
+  lofi:'https://www.youtube.com/embed/jfKfPfyJRdk?autoplay=1',
+  piano:'https://www.youtube.com/embed/5qap5aO4i9A?autoplay=1',
+  nature:'https://www.youtube.com/embed/eKFTSSKCzWA?autoplay=1',
+  jazz:'https://www.youtube.com/embed/Dx5qFachd3A?autoplay=1',
+  classical:'https://www.youtube.com/embed/mDX8Q0mha9g?autoplay=1'
+};
+
+function getYTId(url){
+  const m=url.match(/(?:v=|youtu\.be\/|embed\/)([a-zA-Z0-9_-]{11})/);
+  return m?m[1]:null;
+}
+
+function loadPre(k){
+  document.getElementById('ytinp').value='';
+  setFrame(PRES[k]);
+}
+
+function loadYT(){
+  const v=document.getElementById('ytinp').value.trim();
+  if(!v){showNotif('⚠️ Vui lòng nhập link YouTube');return;}
+  const id=getYTId(v);
+  if(!id){showNotif('⚠️ Link không hợp lệ!');return;}
+  setFrame(`https://www.youtube.com/embed/${id}?autoplay=1`);
+}
+
+function setFrame(src){
+  document.getElementById('ytframe').innerHTML=`<div class="yt-frame"><iframe src="${src}" allow="autoplay;encrypted-media" allowfullscreen></iframe></div>`;
+}
+
+// ══ TASKS ════════════════════════════════════════════════
+let tasks=JSON.parse(localStorage.getItem('ff_t')||'[]');
+
+function renderTasks(){
+  const el=document.getElementById('tlist');
+  if(!tasks.length){el.innerHTML='<div class="task-empty">Chưa có việc gì — thêm task để bắt đầu! 🎯</div>';return;}
+  el.innerHTML=tasks.map((t,i)=>`
+    <div class="task-item ${t.d?'done':''}">
+      <div class="task-chk ${t.d?'done':''}" onclick="togTask(${i})">${t.d?'✓':''}</div>
+      <span class="task-txt" onclick="togTask(${i})">${t.txt}</span>
+      <button class="task-del" onclick="delTask(${i})">✕</button>
+    </div>`).join('');
+}
+
+function addTask(){
+  const inp=document.getElementById('tinp');
+  const txt=inp.value.trim();if(!txt)return;
+  tasks.unshift({txt,d:false});
+  inp.value='';saveTasks();renderTasks();
+}
+function togTask(i){tasks[i].d=!tasks[i].d;saveTasks();renderTasks();}
+function delTask(i){tasks.splice(i,1);saveTasks();renderTasks();}
+function saveTasks(){localStorage.setItem('ff_t',JSON.stringify(tasks));}
+
+renderTasks();
+updUI();
+
+// ══ KEYBOARD ════════════════════════════════════════════
+document.addEventListener('keydown',e=>{
+  if(['INPUT','TEXTAREA'].includes(e.target.tagName))return;
+  if(e.code==='Space'){e.preventDefault();toggleTimer();}
+  if(e.code==='KeyR'){resetTimer();}
+  if(e.code==='KeyN'){nextQ();}
+});
+</script>
+</body>
+</html>
